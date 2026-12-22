@@ -9,7 +9,7 @@ Persönliches, responsives Portfolio für meine Projekte, Fähigkeiten und techn
 - Hell-/Dunkelmodus und Animationen beim Scrollen
 - Projekt- und Fähigkeitenübersicht sowie Einblicke in Beispielcode
 - Aktuelle öffentliche GitHub-Repositories und Reddit-Beiträge
-- Kontaktformular mit E-Mail-Versand über Gmail SMTP
+- Kontaktformular mit E-Mail-Versand über Infomaniak SMTP
 
 ## Technologie
 
@@ -33,10 +33,10 @@ npm start
 Die Website und der lokale API-Server werden gemeinsam gestartet. GitHub-Repositories können ohne Token geladen werden. Für Reddit-Beiträge und den E-Mail-Versand müssen die entsprechenden Variablen in `local-app/.env` gesetzt werden:
 
 - `REDDIT_CLIENT_ID` und `REDDIT_CLIENT_SECRET`: Zugangsdaten einer Reddit-App
-- `SMTP_USER` und `SMTP_APP_PASSWORD`: Gmail-Konto und zugehöriges Google-App-Passwort
+- `SMTP_USER` und `SMTP_APP_PASSWORD`: Infomaniak-Mailkonto und zugehöriges Mailbox-Passwort
 - `REDDIT_USERNAME`, `REDDIT_USER_AGENT` und `GITHUB_USERNAME` sind konfigurierbare Kontodaten; Standardwerte stehen in `.env.example`.
 
-Verwende für SMTP ein Google-App-Passwort, nicht dein reguläres Gmail-Passwort. Die Datei `.env` enthält private Zugangsdaten: niemals committen oder veröffentlichen. Nach Änderungen an der Datei den Server neu starten.
+Die Datei `.env` enthält private Zugangsdaten: niemals committen oder veröffentlichen. Nach Änderungen an der Datei den Server neu starten.
 
 ## Build und Tests
 

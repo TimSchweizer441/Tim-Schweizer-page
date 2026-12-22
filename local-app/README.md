@@ -16,9 +16,9 @@ Reddit posts load through the local server and refresh every five minutes. Reddi
 
 ## Contact form email delivery
 
-The contact form sends messages through Gmail SMTP to `timschweizer.ch@gmail.com`. Set `SMTP_USER` to the Gmail account used to send and `SMTP_APP_PASSWORD` to an app password for that account in `.env`. Create an app password in your Google Account after enabling 2-Step Verification. Do not use your regular Gmail password or commit `.env`. Restart `npm start` after changing `.env`.
+The contact form sends messages through Infomaniak SMTP (`mail.infomaniak.com`, port 465 with SSL) to `mail@timschweizer.ch`. Set `SMTP_USER=mail@timschweizer.ch` and `SMTP_APP_PASSWORD` to the password for that Infomaniak mailbox in `.env`. Keep `.env` private and never commit it. Restart `npm start` after changing `.env`.
 
-The form reports success only after Gmail accepts the message. Replies go to the sender's email address.
+The form reports success only after Infomaniak accepts the message. Replies go to the sender's email address.
 
 ## GitHub repositories
 

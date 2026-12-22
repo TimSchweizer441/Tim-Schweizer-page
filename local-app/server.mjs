@@ -5,7 +5,7 @@ const port = Number(process.env.API_PORT ?? 3000);
 const redditUsername = process.env.REDDIT_USERNAME ?? 'Timschweizerch';
 const userAgent = process.env.REDDIT_USER_AGENT ?? 'web:tim-schweizer-portfolio:v1.0 (by u/Timschweizerch)';
 const githubUsername = process.env.GITHUB_USERNAME ?? 'TimSchweizer441';
-const contactEmail = 'timschweizer.ch@gmail.com';
+const contactEmail = 'mail@timschweizer.ch';
 
 class HttpError extends Error {
   constructor(statusCode, code) {
@@ -206,7 +206,7 @@ async function sendContactEmail({ name, email, message }) {
   }
 
   const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
+    host: 'mail.infomaniak.com',
     port: 465,
     secure: true,
     auth: { user: smtpUser, pass: smtpAppPassword },

@@ -38,6 +38,41 @@ app-root {
   min-height: 100dvh;
 }
 
+.confetti-overlay {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  opacity: 0;
+  animation: confetti-burst var(--confetti-duration) cubic-bezier(0.15, 0.75, 0.3, 1) var(--confetti-delay) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.25) rotate(0);
+  }
+
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1) rotate(45deg);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--confetti-x)), calc(-50% + var(--confetti-y)))
+      rotate(var(--confetti-rotation));
+  }
+}
+
 .mobile-nav {
   align-content: flex-start;
 }
