@@ -43,7 +43,7 @@ const englishTranslations: Record<string, string> = {
   'Reddit-Beiträge konnten nicht geladen werden. Prüfe den API-Server und versuche es erneut.': 'Could not load Reddit posts. Check the API server and try again.',
   'Die GitHub-API ist nicht erreichbar (HTTP 403).': 'The GitHub API is unavailable (HTTP 403).',
   'GitHub-Repositories konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.': 'Could not load GitHub repositories. Check your connection and try again.',
-  'Der E-Mail-Versand ist noch nicht eingerichtet. Bitte trage die Gmail-SMTP-Daten in local-app/.env ein.': 'Email delivery is not configured. Add the Gmail SMTP settings to local-app/.env.',
+  'Der E-Mail-Versand ist noch nicht eingerichtet. Bitte trage die SMTP-Daten in local-app/.env ein.': 'Email delivery is not configured. Add the SMTP settings to local-app/.env.',
   'Bitte überprüfe deine Angaben und versuche es erneut.': 'Please check your details and try again.',
   'Die E-Mail konnte nicht zugestellt werden. Bitte versuche es später erneut.': 'The email could not be delivered. Please try again later.',
   'Die Nachricht konnte nicht gesendet werden. Bitte überprüfe deine Verbindung und versuche es erneut.': 'The message could not be sent. Check your connection and try again.',
@@ -214,7 +214,7 @@ function getContactErrorMessage(error: unknown): string {
   ) {
     switch (error.error.error) {
       case 'email_not_configured':
-        return 'Der E-Mail-Versand ist noch nicht eingerichtet. Bitte trage die Gmail-SMTP-Daten in local-app/.env ein.';
+        return 'Der E-Mail-Versand ist noch nicht eingerichtet. Bitte trage die SMTP-Daten in local-app/.env ein.';
       case 'invalid_contact':
         return 'Bitte überprüfe deine Angaben und versuche es erneut.';
       case 'email_delivery_failed':
@@ -283,11 +283,42 @@ interface Skill {
   icon: string;
 }
 
+interface ConfettiPiece {
+  id: number;
+  color: string;
+  width: number;
+  height: number;
+  x: string;
+  y: string;
+  rotation: string;
+  duration: string;
+  delay: string;
+  borderRadius: string;
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, RevealOnScrollDirective],
   template: `
     <div [attr.lang]="language() === 'de' ? 'de' : 'en'" class="min-h-screen bg-slate-50 text-slate-900 font-sans theme-transition" [class.dark-mode]="isDarkMode()">
+      @if (confettiPieces().length > 0) {
+        <div class="confetti-overlay" aria-hidden="true">
+          @for (piece of confettiPieces(); track piece.id) {
+            <span
+              class="confetti-piece"
+              [style.background-color]="piece.color"
+              [style.width.px]="piece.width"
+              [style.height.px]="piece.height"
+              [style.border-radius]="piece.borderRadius"
+              [style.--confetti-x]="piece.x"
+              [style.--confetti-y]="piece.y"
+              [style.--confetti-rotation]="piece.rotation"
+              [style.--confetti-duration]="piece.duration"
+              [style.--confetti-delay]="piece.delay"
+            ></span>
+          }
+        </div>
+      }
       <!-- Top Navigation Bar -->
       <nav class="sticky top-0 z-50 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 sm:px-6 py-3 sm:py-4">
         <div class="max-w-6xl mx-auto flex flex-wrap items-center gap-x-3 gap-y-3">
@@ -834,7 +865,7 @@ interface Skill {
               <div class="pt-6 border-t border-slate-700/60 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400">
                 <div class="flex items-center gap-2">
                   <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                  <a href="mailto:timschweizer.ch@gmail.com" class="hover:text-indigo-400">timschweizer.ch&#64;gmail.com</a>
+                  <a href="mailto:mail@timschweizer.ch" class="hover:text-indigo-400">mail&#64;timschweizer.ch</a>
                 </div>
                 <div class="flex items-center gap-2">
                   <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -860,10 +891,12 @@ interface Skill {
 export class App {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
+  private confettiTimeout: number | undefined;
 
   activeTab = signal<'overview' | 'projects' | 'skills' | 'architecture' | 'contact'>('overview');
   selectedCodeFile = signal<'fastapi' | 'database' | 'docker' | 'github'>('fastapi');
   formSubmitted = signal(false);
+  confettiPieces = signal<ConfettiPiece[]>([]);
   contactSending = signal(false);
   contactError = signal('');
   isDarkMode = signal(false);
@@ -881,6 +914,11 @@ export class App {
   githubLastUpdated = signal<Date | null>(null);
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.confettiTimeout !== undefined && typeof window !== 'undefined') {
+        window.clearTimeout(this.confettiTimeout);
+      }
+    });
     if (typeof window !== 'undefined') {
       this.isDarkMode.set(window.localStorage.getItem('portfolio-theme') === 'dark');
       this.language.set(window.localStorage.getItem('portfolio-language') === 'en' ? 'en' : 'de');
@@ -1030,12 +1068,46 @@ export class App {
             return;
           }
           this.formSubmitted.set(true);
+          this.launchConfetti();
         },
         error: (error: unknown) => {
           this.contactSending.set(false);
           this.contactError.set(getContactErrorMessage(error));
         },
       });
+  }
+
+  private launchConfetti() {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (this.confettiTimeout !== undefined) {
+      window.clearTimeout(this.confettiTimeout);
+    }
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const colors = ['#f43f5e', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#6366f1', '#d946ef', '#ffffff'];
+    const count = reducedMotion ? 48 : 320;
+    const pieces = Array.from({ length: count }, (_, id): ConfettiPiece => {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = 25 + Math.random() * 85;
+      return {
+        id,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        width: 4 + Math.random() * 7,
+        height: 7 + Math.random() * 12,
+        x: `${Math.cos(angle) * distance}vw`,
+        y: `${Math.sin(angle) * distance + 30}vh`,
+        rotation: `${Math.random() * 1440 - 720}deg`,
+        duration: `${reducedMotion ? 1.2 : 2.6 + Math.random() * 1.2}s`,
+        delay: `${Math.random() * (reducedMotion ? 0.08 : 0.28)}s`,
+        borderRadius: Math.random() > 0.65 ? '50%' : '1px',
+      };
+    });
+
+    this.confettiPieces.set(pieces);
+    this.confettiTimeout = window.setTimeout(() => this.confettiPieces.set([]), reducedMotion ? 1900 : 4400);
   }
 
   getFileTitle(file: string): string {
