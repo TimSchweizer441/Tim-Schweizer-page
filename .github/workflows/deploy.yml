@@ -26,6 +26,18 @@ jobs:
           npm ci
           npm run build
 
+      - name: Verify build output & prepare release folder
+        run: |
+          BUILD_DIR="local-app/dist/local-app/browser"
+          if [ ! -d "$BUILD_DIR" ]; then
+            echo "Build directory not found: $BUILD_DIR"
+            find local-app/dist -maxdepth 4 2>/dev/null || true
+            exit 1
+          fi
+          rm -rf release
+          mkdir -p release
+          cp -r "$BUILD_DIR/." release/
+
       - name: FTP Deploy
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -35,5 +47,5 @@ jobs:
           protocol: ftp
           port: 21
           server-dir: ./
-          local-dir: ./local-app/dist/local-app/browser/
+          local-dir: release/
           dangerous-clean-slate: false
