@@ -26,26 +26,17 @@ jobs:
           npm ci
           npm run build
 
-      - name: Verify build output & prepare release folder
+      - name: Deploy via lftp
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          BUILD_DIR="local-app/dist/local-app/browser"
-          if [ ! -d "$BUILD_DIR" ]; then
-            echo "Build directory not found: $BUILD_DIR"
-            find local-app/dist -maxdepth 4 2>/dev/null || true
-            exit 1
-          fi
-          rm -rf release
-          mkdir -p release
-          cp -r "$BUILD_DIR/." release/
-
-      - name: FTP Deploy
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftp
-          port: 21
-          server-dir: ./
-          local-dir: release/
-          dangerous-clean-slate: false
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+          lftp -c "
+            set ftp:ssl-allow no;
+            set net:max-retries 2;
+            open -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER;
+            mirror --reverse --verbose --exclude-glob .ftp-deploy-sync-state.json local-app/dist/local-app/browser/ ./
+          "
