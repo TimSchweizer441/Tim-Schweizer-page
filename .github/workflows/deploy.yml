@@ -13,6 +13,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: local-app/package-lock.json
+
+      - name: Install & Build Angular app
+        working-directory: local-app
+        run: |
+          npm ci
+          npm run build
+
       - name: FTP Deploy
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -22,9 +35,5 @@ jobs:
           protocol: ftp
           port: 21
           server-dir: ./
-          local-dir: ./
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.github/**
-            README.md
+          local-dir: ./local-app/dist/local-app/browser/
+          dangerous-clean-slate: false
