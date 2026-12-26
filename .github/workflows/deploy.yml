@@ -1,4 +1,5 @@
-name: Deploy to Infomaniak (FTP)
+
+name: Deploy to Infomaniak (SSH)
 
 on:
   push:
@@ -9,6 +10,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -26,17 +28,38 @@ jobs:
           npm ci
           npm run build
 
-      - name: Deploy via lftp
-        env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      - name: Install SSH tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp
-          lftp -c "
-            set ftp:ssl-allow no;
-            set net:max-retries 2;
-            open -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER;
-            mirror --reverse --verbose --exclude-glob .ftp-deploy-sync-state.json local-app/dist/local-app/browser/ ./
-          "
+          sudo apt-get install -y -qq sshpass
+
+      - name: Deploy via SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_TARGET: ${{ secrets.SSH_TARGET }}
+
+        run: |
+          set -e
+
+          export SSHPASS="$SSH_PASSWORD"
+
+          echo "Connecting to Infomaniak..."
+
+          sshpass -e ssh \
+            -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            "$SSH_USERNAME@$SSH_HOST" \
+            "mkdir -p '$SSH_TARGET'"
+
+          echo "Uploading Angular build..."
+
+          sshpass -e scp \
+            -P "$SSH_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            -r local-app/dist/local-app/browser/. \
+            "$SSH_USERNAME@$SSH_HOST:$SSH_TARGET/"
+
+          echo "Deployment completed successfully!"
