@@ -1,9 +1,11 @@
+
 {
   "name": "local-app",
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "concurrently -k \"node --env-file-if-exists=.env server.mjs\" \"ng serve --proxy-config proxy.conf.json --host 127.0.0.1 --port 4200\"",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "dev": "concurrently -k \"node --env-file-if-exists=.env server.mjs\" \"ng serve --proxy-config proxy.conf.json --host 127.0.0.1 --port 4200\"",
     "build": "ng build",
     "build:static": "ng build --base-href ./",
     "watch": "ng build --watch --configuration development",
@@ -18,6 +20,7 @@
     "@angular/forms": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
+    "express": "^5.1.0",
     "nodemailer": "^10.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
