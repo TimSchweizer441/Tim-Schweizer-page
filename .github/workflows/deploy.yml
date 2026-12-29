@@ -1,0 +1,79 @@
+
+name: Deploy to Infomaniak (SSH)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: local-app/package-lock.json
+
+      - name: Install dependencies and build Angular
+        working-directory: local-app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Create deployment archive
+        run: |
+          tar -czf deploy.tar.gz \
+            --exclude='.env' \
+            --exclude='node_modules' \
+            --exclude='.angular' \
+            --exclude='.git' \
+            --exclude='.vscode' \
+            -C local-app .
+
+      - name: Install SSH tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass
+
+      - name: Upload application via SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_TARGET: ${{ secrets.SSH_TARGET }}
+
+        run: |
+          set -e
+
+          export SSHPASS="$SSH_PASSWORD"
+
+          echo "Uploading application..."
+
+          sshpass -e scp \
+            -P "$SSH_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            deploy.tar.gz \
+            "$SSH_USERNAME@$SSH_HOST:/tmp/local-app-deploy.tar.gz"
+
+          echo "Extracting application and installing backend dependencies..."
+
+          sshpass -e ssh \
+            -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            "$SSH_USERNAME@$SSH_HOST" \
+            "mkdir -p '$SSH_TARGET' &&
+             tar -xzf /tmp/local-app-deploy.tar.gz -C '$SSH_TARGET' &&
+             rm /tmp/local-app-deploy.tar.gz &&
+             cd '$SSH_TARGET' &&
+             npm ci --omit=dev"
+
+          echo "Deployment completed successfully!"
