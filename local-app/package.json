@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "concurrently -k \"node --env-file-if-exists=.env server.mjs\" \"ng serve --proxy-config proxy.conf.json --host 127.0.0.1 --port 4200\"",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "dev": "concurrently -k \"node --env-file-if-exists=.env server.mjs\" \"ng serve --proxy-config proxy.conf.json --host 127.0.0.1 --port 4200\"",
     "build": "ng build",
     "build:static": "ng build --base-href ./",
     "watch": "ng build --watch --configuration development",
