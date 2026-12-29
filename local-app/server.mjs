@@ -1,11 +1,29 @@
 import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 
-const port = Number(process.env.API_PORT ?? 3000);
+const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3000);
 const redditUsername = process.env.REDDIT_USERNAME ?? 'Timschweizerch';
 const userAgent = process.env.REDDIT_USER_AGENT ?? 'web:tim-schweizer-portfolio:v1.0 (by u/Timschweizerch)';
 const githubUsername = process.env.GITHUB_USERNAME ?? 'TimSchweizer441';
 const contactEmail = 'mail@timschweizer.ch';
+const webRoot = fileURLToPath(new URL('./dist/local-app/browser/', import.meta.url));
+const contentTypes = new Map([
+  ['.css', 'text/css; charset=utf-8'],
+  ['.html', 'text/html; charset=utf-8'],
+  ['.ico', 'image/x-icon'],
+  ['.jpeg', 'image/jpeg'],
+  ['.jpg', 'image/jpeg'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.png', 'image/png'],
+  ['.svg', 'image/svg+xml'],
+  ['.webp', 'image/webp'],
+  ['.woff2', 'font/woff2'],
+]);
 
 class HttpError extends Error {
   constructor(statusCode, code) {
@@ -236,6 +254,78 @@ function sendJson(response, statusCode, body) {
   response.end(JSON.stringify(body));
 }
 
+async function serveStatic(request, response) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    sendJson(response, 405, { error: 'Method not allowed.' });
+    return;
+  }
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  } catch {
+    sendJson(response, 400, { error: 'Invalid URL.' });
+    return;
+  }
+
+  const requestedPath = pathname.replace(/^\/+/, '') || 'index.html';
+  let filePath = resolve(webRoot, requestedPath);
+  const relativePath = relative(webRoot, filePath);
+  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+    sendJson(response, 404, { error: 'Not found.' });
+    return;
+  }
+
+  let fileInfo;
+  try {
+    fileInfo = await stat(filePath);
+    if (!fileInfo.isFile()) {
+      throw Object.assign(new Error('Not a file.'), { code: 'ENOENT' });
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+      console.error('Static file lookup failed:', error);
+      sendJson(response, 500, { error: 'Unable to serve this page.' });
+      return;
+    }
+
+    if (extname(pathname)) {
+      sendJson(response, 404, { error: 'Not found.' });
+      return;
+    }
+
+    filePath = resolve(webRoot, 'index.html');
+    try {
+      fileInfo = await stat(filePath);
+    } catch (indexError) {
+      console.error('Built frontend is unavailable:', indexError);
+      sendJson(response, 503, { error: 'The frontend has not been built.' });
+      return;
+    }
+  }
+
+  response.writeHead(200, {
+    'Content-Type': contentTypes.get(extname(filePath)) ?? 'application/octet-stream',
+    'Content-Length': fileInfo.size,
+    'Cache-Control': 'no-cache',
+  });
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+
+  const stream = createReadStream(filePath);
+  stream.on('error', (error) => {
+    console.error('Static file read failed:', error);
+    if (response.headersSent) {
+      response.destroy(error);
+    } else {
+      sendJson(response, 500, { error: 'Unable to serve this page.' });
+    }
+  });
+  stream.pipe(response);
+}
+
 const server = createServer(async (request, response) => {
   if (request.method === 'POST' && request.url === '/api/contact') {
     try {
@@ -253,24 +343,36 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  if (request.method !== 'GET' || !['/api/reddit/posts', '/api/github/repos'].includes(request.url)) {
+  if (request.method === 'GET' && request.url === '/api/reddit/posts') {
+    try {
+      sendJson(response, 200, { posts: await getRedditPosts() });
+    } catch (error) {
+      const statusCode = error instanceof HttpError ? error.statusCode : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+      console.error(error);
+      sendJson(response, statusCode, { error: error instanceof Error ? error.message : 'Request failed.' });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && request.url === '/api/github/repos') {
+    try {
+      sendJson(response, 200, { repositories: await getGitHubRepositories() });
+    } catch (error) {
+      const statusCode = error instanceof HttpError ? error.statusCode : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+      console.error(error);
+      sendJson(response, statusCode, { error: error instanceof Error ? error.message : 'Request failed.' });
+    }
+    return;
+  }
+
+  if (request.url.startsWith('/api/')) {
     sendJson(response, 404, { error: 'Not found.' });
     return;
   }
 
-  try {
-    if (request.url === '/api/reddit/posts') {
-      sendJson(response, 200, { posts: await getRedditPosts() });
-      return;
-    }
-    sendJson(response, 200, { repositories: await getGitHubRepositories() });
-  } catch (error) {
-    const statusCode = error instanceof HttpError ? error.statusCode : Number.isInteger(error.statusCode) ? error.statusCode : 502;
-    console.error(error);
-    sendJson(response, statusCode, { error: error instanceof Error ? error.message : 'Request failed.' });
-  }
+  await serveStatic(request, response);
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Reddit API proxy listening on http://127.0.0.1:${port}`);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`Portfolio server listening on port ${port}`);
 });
