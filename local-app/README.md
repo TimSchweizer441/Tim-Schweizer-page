@@ -26,7 +26,7 @@ The portfolio loads the six most recently updated public repositories for `GITHU
 
 ## Development server
 
-Run `npm start` to start both the Angular app and its local Reddit/GitHub API server. Open `http://localhost:4200/`. The Angular app reloads when its source files change.
+Run `npm run dev` to start both the Angular app and its local Reddit/GitHub API server. Open `http://localhost:4200/`. The Angular app reloads when its source files change.
 
 ## Code scaffolding
 
@@ -58,7 +58,11 @@ For static hosting, run:
 npm run build:static
 ```
 
-Deploy the contents of `dist/local-app/browser`. The generated site is a static Angular frontend; Reddit posts, GitHub repositories, and contact form email still require the API server to be deployed and reachable under `/api`.
+The static build is only the frontend. To keep the contact form, Reddit posts, and GitHub repositories working, deploy the complete application to a Node.js host. Infomaniak Starter Hosting does not run this Node.js API.
+
+For a Node.js host, use Node.js 22.12 or newer, install dependencies with `npm ci`, build with `npm run build:static`, and start with `npm start`. The Node server serves both `dist/local-app/browser` and the `/api` endpoints on the port supplied by the host. Configure `SMTP_USER`, `SMTP_APP_PASSWORD`, and any Reddit credentials as environment variables in the hosting control panel. Do not put `.env` inside the public web directory.
+
+For frontend-only static hosting, deploy the contents of `dist/local-app/browser`; API-backed features require a separately deployed API reachable under `/api`.
 
 ## Running unit tests
 

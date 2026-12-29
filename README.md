@@ -25,7 +25,7 @@ Voraussetzungen: Node.js und npm.
 cd local-app
 npm install
 Copy-Item .env.example .env
-npm start
+npm run dev
 ```
 
 Öffne danach <http://localhost:4200/>.
@@ -52,6 +52,8 @@ Für statisches Hosting (z. B. GitHub Pages oder Netlify) den Inhalt von `local-
 Eine gebaute Version liegt bereits im Repository unter `local-app/dist/local-app/browser` und kann direkt per FTP hochgeladen werden. Nach Änderungen an der Website den Ordner mit `npm run build:static` aktualisieren.
 
 Die statische Seite benötigt kein Angular- oder Node.js-Setup beim Hoster. Reddit-Beiträge, GitHub-Repositories und der E-Mail-Versand verwenden jedoch den API-Server und funktionieren erst, wenn dieser separat online bereitgestellt und unter derselben Domain unter `/api` erreichbar ist.
+
+Für den vollständigen Betrieb kann die gesamte Anwendung auf einem Node.js-Hosting betrieben werden. Der Server liefert dann sowohl die statische Angular-Seite als auch die API aus. Voraussetzungen: Node.js 22.12 oder neuer, Build-Befehl `npm ci && npm run build:static` und Start-Befehl `npm start`. Das Infomaniak Starter Hosting führt den Node.js-Server nicht aus; dafür ist ein Node.js-fähiges Hosting erforderlich. SMTP- und Reddit-Zugangsdaten als Umgebungsvariablen im Hosting konfigurieren, nicht im öffentlichen Web-Verzeichnis ablegen.
 
 ## Projektstruktur
 
