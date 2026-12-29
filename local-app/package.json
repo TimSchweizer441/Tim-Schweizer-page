@@ -1,3 +1,4 @@
+```json
 {
   "name": "local-app",
   "version": "0.0.0",
@@ -33,3 +34,4 @@
     "typescript": "~6.0.2"
   }
 }
+```
