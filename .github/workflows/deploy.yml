@@ -41,12 +41,20 @@ jobs:
         working-directory: local-app
         run: npm ci --omit=dev
 
-      - name: Install lftp
+      - name: Install SFTP tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lftp
+          sudo apt-get install -y openssh-client sshpass
 
-      - name: Deploy using SFTP
+      - name: Configure server connection
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload using SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
@@ -54,19 +62,21 @@ jobs:
         run: |
           set -e
 
-          lftp -u "$SFTP_USER","$SFTP_PASSWORD" "sftp://$SFTP_HOST:22" <<EOF
-          set sftp:auto-confirm yes
-          set net:max-retries 2
-          set net:timeout 30
-          mirror --reverse --verbose \
-            --delete \
-            --exclude-glob .env \
-            --exclude-glob .env.* \
-            --exclude-glob .git/ \
-            --exclude-glob .angular/ \
-            --exclude-glob .vscode/ \
-            --exclude-glob src/ \
-            --exclude-glob public/ \
-            local-app/ /sites/timschweizer.ch/local-app/
+          cat > deploy.sftp <<'EOF'
+          cd /sites/timschweizer.ch/local-app
+          put -r local-app/* .
           bye
           EOF
+
+          export SSHPASS="$SFTP_PASSWORD"
+
+          sshpass -e sftp \
+            -P 22 \
+            -o PreferredAuthentications=password,keyboard-interactive \
+            -o PubkeyAuthentication=no \
+            -o StrictHostKeyChecking=yes \
+            -b deploy.sftp \
+            "$SFTP_USER@$SFTP_HOST"
+
+      - name: Deployment completed
+        run: echo "SFTP deployment completed."
