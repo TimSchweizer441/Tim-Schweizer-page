@@ -57,48 +57,32 @@ jobs:
           chmod 700 ~/.ssh
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
 
-      - name: Test SFTP connection
+      - name: Deploy application using SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
+
           export SSHPASS="$SFTP_PASSWORD"
-
-          sshpass -e sftp -vvv \
-            -P 22 \
-            -o PreferredAuthentications=password,keyboard-interactive \
-            -o PubkeyAuthentication=no \
-            -o StrictHostKeyChecking=yes \
-            "$SFTP_USER@$SFTP_HOST" <<'EOF'
-          pwd
-          ls
-          bye
-          EOF
-
-      - name: Upload application using SFTP
-        env:
-          SFTP_HOST: ${{ secrets.SFTP_HOST }}
-          SFTP_USER: ${{ secrets.SFTP_USER }}
-          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
-        run: |
-          set -e
-          export SSHPASS="$SFTP_PASSWORD"
-
-          cat > deploy.sftp <<'EOF'
-          cd /sites/timschweizer.ch/local-app
-          put -r local-app/* .
-          bye
-          EOF
 
           sshpass -e sftp \
             -P 22 \
-            -o PreferredAuthentications=password,keyboard-interactive \
+            -o PreferredAuthentications=password \
             -o PubkeyAuthentication=no \
             -o StrictHostKeyChecking=yes \
-            -b deploy.sftp \
-            "$SFTP_USER@$SFTP_HOST"
+            "$SFTP_USER@$SFTP_HOST" <<'EOF'
+
+          pwd
+          cd sites/timschweizer.ch/local-app
+          put local-app/package.json
+          put local-app/package-lock.json
+          put local-app/server.mjs
+          put -r local-app/dist
+          put -r local-app/node_modules
+          bye
+          EOF
 
       - name: Deployment completed
-        run: echo "SFTP deployment finished."
+        run: echo "Application uploaded successfully."
