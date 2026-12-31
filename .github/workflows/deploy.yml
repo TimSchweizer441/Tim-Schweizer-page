@@ -29,13 +29,15 @@ jobs:
         working-directory: local-app
         run: npm ci
 
-      - name: Build Angular
+      - name: Build Angular application
         working-directory: local-app
         run: npm run build
 
-      - name: Check build
+      - name: Verify Angular build
         working-directory: local-app
-        run: test -f dist/local-app/browser/index.html
+        run: |
+          test -f dist/local-app/browser/index.html
+          echo "Angular build successful."
 
       - name: Install production dependencies
         working-directory: local-app
@@ -46,29 +48,49 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y openssh-client sshpass
 
-      - name: Configure server connection
+      - name: Configure SSH
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
         run: |
+          set -e
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
 
-      - name: Upload using SFTP
+      - name: Test SFTP connection
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
+          export SSHPASS="$SFTP_PASSWORD"
+
+          sshpass -e sftp -vvv \
+            -P 22 \
+            -o PreferredAuthentications=password,keyboard-interactive \
+            -o PubkeyAuthentication=no \
+            -o StrictHostKeyChecking=yes \
+            "$SFTP_USER@$SFTP_HOST" <<'EOF'
+          pwd
+          ls
+          bye
+          EOF
+
+      - name: Upload application using SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -e
+          export SSHPASS="$SFTP_PASSWORD"
 
           cat > deploy.sftp <<'EOF'
           cd /sites/timschweizer.ch/local-app
           put -r local-app/* .
           bye
           EOF
-
-          export SSHPASS="$SFTP_PASSWORD"
 
           sshpass -e sftp \
             -P 22 \
@@ -79,4 +101,4 @@ jobs:
             "$SFTP_USER@$SFTP_HOST"
 
       - name: Deployment completed
-        run: echo "SFTP deployment completed."
+        run: echo "SFTP deployment finished."
