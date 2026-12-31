@@ -1,5 +1,5 @@
 
-name: Deploy to Infomaniak (FTP)
+name: Deploy to Infomaniak (SFTP)
 
 on:
   push:
@@ -29,11 +29,11 @@ jobs:
         working-directory: local-app
         run: npm ci
 
-      - name: Build Angular application
+      - name: Build Angular
         working-directory: local-app
         run: npm run build
 
-      - name: Check Angular build
+      - name: Check build
         working-directory: local-app
         run: test -f dist/local-app/browser/index.html
 
@@ -41,24 +41,32 @@ jobs:
         working-directory: local-app
         run: npm ci --omit=dev
 
-      - name: Deploy to Infomaniak via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          local-dir: ./local-app/
-          server-dir: ./sites/timschweizer.ch/local-app/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.angular/**
-            **/.vscode/**
-            **/.env
-            **/.env.*
-            **/src/**
-            **/public/**
-            **/*.spec.ts
-            **/tsconfig*.json
-            **/README.md
+      - name: Install lftp
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lftp
+
+      - name: Deploy using SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -e
+
+          lftp -u "$SFTP_USER","$SFTP_PASSWORD" "sftp://$SFTP_HOST:22" <<EOF
+          set sftp:auto-confirm yes
+          set net:max-retries 2
+          set net:timeout 30
+          mirror --reverse --verbose \
+            --delete \
+            --exclude-glob .env \
+            --exclude-glob .env.* \
+            --exclude-glob .git/ \
+            --exclude-glob .angular/ \
+            --exclude-glob .vscode/ \
+            --exclude-glob src/ \
+            --exclude-glob public/ \
+            local-app/ /sites/timschweizer.ch/local-app/
+          bye
+          EOF
