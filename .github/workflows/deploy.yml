@@ -1,4 +1,5 @@
-name: Deploy to Infomaniak (SSH)
+
+name: Deploy to Infomaniak (FTP)
 
 on:
   push:
@@ -20,7 +21,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: local-app/package-lock.json
 
@@ -40,45 +41,24 @@ jobs:
         working-directory: local-app
         run: npm ci --omit=dev
 
-      - name: Create deployment archive
-        run: |
-          tar -czf deploy.tar.gz \
-            --exclude='.git' \
-            --exclude='.angular' \
-            --exclude='.vscode' \
-            --exclude='.env' \
-            -C local-app .
-
-      - name: Configure SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-        run: |
-          set -e
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
-
-      - name: Upload application
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_TARGET: ${{ secrets.SSH_TARGET }}
-        run: |
-          set -e
-
-          scp deploy.tar.gz "$SSH_USER@$SSH_HOST:/tmp/local-app-deploy.tar.gz"
-
-          printf -v TARGET_Q '%q' "$SSH_TARGET"
-
-          ssh "$SSH_USER@$SSH_HOST" \
-            "mkdir -p $TARGET_Q &&
-             tar -xzf /tmp/local-app-deploy.tar.gz -C $TARGET_Q &&
-             rm /tmp/local-app-deploy.tar.gz"
-
-      - name: Deployment completed
-        run: echo "Application successfully uploaded to Infomaniak."
+      - name: Deploy to Infomaniak via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./local-app/
+          server-dir: ./sites/timschweizer.ch/local-app/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.angular/**
+            **/.vscode/**
+            **/.env
+            **/.env.*
+            **/src/**
+            **/public/**
+            **/*.spec.ts
+            **/tsconfig*.json
+            **/README.md
