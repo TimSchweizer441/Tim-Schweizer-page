@@ -14,11 +14,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Repository herunterladen
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Node.js einrichten
+      # 2. Set up Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -26,44 +26,49 @@ jobs:
           cache: npm
           cache-dependency-path: local-app/package-lock.json
 
-      # 3. Abhängigkeiten installieren
+      # 3. Install dependencies
       - name: Install dependencies
         working-directory: local-app
         run: npm ci
 
-      # 4. Angular-Anwendung bauen
+      # 4. Build Angular application
       - name: Build Angular application
         working-directory: local-app
         run: npm run build
 
-      # 5. Build überprüfen
+      # 5. Verify build output
       - name: Verify build
         run: |
           set -e
+
           test -f local-app/dist/local-app/browser/index.html
           test -f local-app/server.mjs
           test -f local-app/package.json
           test -f local-app/package-lock.json
-          echo "Build successfully verified."
 
-      # 6. SSH- und SFTP-Werkzeuge installieren
+          echo "Build verification successful."
+
+      # 6. Install SSH and SFTP tools
       - name: Install SSH tools
         run: |
           sudo apt-get update
           sudo apt-get install -y openssh-client sshpass
 
-      # 7. SSH Host Key einrichten
+      # 7. Configure SSH
       - name: Configure SSH
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
         run: |
           set -e
+
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
+
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
+
           chmod 600 ~/.ssh/known_hosts
 
-      # 8. Anwendung via SFTP hochladen
+      # 8. Upload application using SFTP
       - name: Upload application via SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -71,6 +76,7 @@ jobs:
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
+
           export SSHPASS="$SFTP_PASSWORD"
 
           sshpass -e sftp \
@@ -79,7 +85,9 @@ jobs:
             -o PubkeyAuthentication=no \
             -o StrictHostKeyChecking=yes \
             "$SFTP_USER@$SFTP_HOST" <<'EOF'
+
           pwd
+
           cd sites/timschweizer.ch/local-app
 
           put local-app/package.json package.json
@@ -91,14 +99,15 @@ jobs:
           bye
           EOF
 
-      # 9. Produktionsabhängigkeiten auf Infomaniak installieren
-      - name: Install production dependencies
+      # 9. Locate application directory on server
+      - name: Locate application directory
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
+
           export SSHPASS="$SFTP_PASSWORD"
 
           sshpass -e ssh \
@@ -108,29 +117,32 @@ jobs:
             -o PubkeyAuthentication=no \
             "$SFTP_USER@$SFTP_HOST" \
             'set -e
-             APP_DIR="/srv/customer/sites/timschweizer.ch/local-app"
 
-             echo "Checking application directory..."
-             test -d "$APP_DIR"
-             cd "$APP_DIR"
+             echo "===== SSH INFORMATION ====="
+             echo "HOME=$HOME"
 
-             echo "Application directory:"
+             echo "Current directory:"
              pwd
 
-             echo "Checking application files..."
-             test -f package.json
-             test -f package-lock.json
-             test -f server.mjs
-             test -f dist/local-app/browser/index.html
+             echo "===== SEARCHING FOR APPLICATION ====="
 
-             echo "Installing production dependencies..."
-             npm ci --omit=dev
+             find "$HOME" -maxdepth 7 -type f -name server.mjs 2>/dev/null || true
 
-             echo "Deployment files verified."
-             echo "Production dependencies installed successfully."'
+             find /srv/customer -maxdepth 7 -type f -name server.mjs 2>/dev/null || true
 
-      # 10. Deployment abschliessen
-      - name: Deployment completed
+             echo "===== DIRECTORY INFORMATION ====="
+
+             ls -la "$HOME"
+
+             ls -la "$HOME/sites" 2>/dev/null || true
+
+             ls -la /srv/customer/sites 2>/dev/null || true
+
+             echo "===== SEARCH COMPLETED ====="'
+
+      # 10. Deployment status
+      - name: Deployment diagnostic completed
         run: |
-          echo "Application uploaded successfully."
-          echo "Restart the Node.js application in Infomaniak Manager."
+          echo "Application files uploaded successfully."
+          echo "The actual server directory must be confirmed before installing production dependencies."
+          echo "The existing .env file has not been uploaded or modified."
