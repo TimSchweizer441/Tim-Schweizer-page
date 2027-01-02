@@ -1,3 +1,4 @@
+
 name: Deploy to Infomaniak (SFTP)
 
 on:
@@ -42,94 +43,6 @@ jobs:
         working-directory: local-app
         run: npm ci --omit=dev
 
-      - name: Restore previous deploy manifest
-        id: cache-manifest
-        uses: actions/cache@v4
-        with:
-          path: .deploy-manifest
-          key: sftp-manifest-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            sftp-manifest-${{ github.ref_name }}-
-            sftp-manifest-
-
-      - name: Compute changed files and SFTP batch script
-        id: diff-manifest
-        run: |
-          set -e
-          mkdir -p .deploy-manifest
-
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-
-          REMOTE_BASE = "sites/timschweizer.ch/local-app"
-          MANIFEST_PATH = Path(".deploy-manifest/manifest.json")
-          BATCH_PATH = Path(".deploy-manifest/sftp.batch")
-
-          # Verzeichnisse, die inkrementell per Hash geprüft werden
-          SYNC_DIRS = [
-              ("local-app/node_modules", f"{REMOTE_BASE}/node_modules"),
-              ("local-app/dist", f"{REMOTE_BASE}/dist"),
-          ]
-
-          prev = {}
-          if MANIFEST_PATH.exists():
-              prev = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-
-          curr = {}
-          uploads = []
-          dirs_to_create = set()
-
-          def sha256_file(path: Path) -> str:
-              h = hashlib.sha256()
-              with path.open("rb") as f:
-                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                      h.update(chunk)
-              return h.hexdigest()
-
-          for local_root_str, remote_root in SYNC_DIRS:
-              local_root = Path(local_root_str)
-              if not local_root.exists():
-                  continue
-              for root, dirs, files in os.walk(local_root):
-                  dirs.sort()
-                  files.sort()
-                  for name in files:
-                      p = Path(root) / name
-                      rel = p.relative_to(local_root).as_posix()
-                      remote_key = f"{remote_root}/{rel}"
-                      digest = sha256_file(p)
-                      curr[remote_key] = digest
-
-                      if prev.get(remote_key) != digest:
-                          remote_parent = f"{remote_root}/{Path(rel).parent.as_posix()}" if "/" in rel else remote_root
-                          dirs_to_create.add(remote_parent)
-                          uploads.append((str(p), remote_key))
-
-          # Gelöschte Dateien aus dem letzten Manifest ermitteln
-          deletes = sorted(set(prev.keys()) - set(curr.keys()))
-
-          lines = []
-          # Verzeichnisse anlegen (Fehler ignorieren, falls schon vorhanden)
-          for d in sorted(dirs_to_create, key=lambda x: x.count("/")):
-              lines.append(f'-mkdir "{d}"')
-
-          for local_file, remote_file in uploads:
-              lines.append(f'put "{local_file}" "{remote_file}"')
-
-          for remote_file in deletes:
-              lines.append(f'-rm "{remote_file}"')
-
-          BATCH_PATH.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-          Path(".deploy-manifest/next_manifest.json").write_text(
-              json.dumps(curr, sort_keys=True), encoding="utf-8"
-          )
-
-          print(f"Uploads: {len(uploads)} | Deletes: {len(deletes)}")
-          PY
-
       - name: Install SFTP tools
         run: |
           sudo apt-get update
@@ -145,7 +58,6 @@ jobs:
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
 
       - name: Deploy application using SFTP
-        id: sftp-deploy
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
@@ -156,23 +68,21 @@ jobs:
           export SSHPASS="$SFTP_PASSWORD"
 
           sshpass -e sftp \
-            -b .deploy-manifest/sftp.batch \
             -P 22 \
-            -o BatchMode=no \
             -o PreferredAuthentications=password \
             -o PubkeyAuthentication=no \
             -o StrictHostKeyChecking=yes \
             "$SFTP_USER@$SFTP_HOST" <<'EOF'
+
+          pwd
           cd sites/timschweizer.ch/local-app
           put local-app/package.json
           put local-app/package-lock.json
           put local-app/server.mjs
+          put -r local-app/dist
+          put -r local-app/node_modules
           bye
           EOF
-
-      - name: Promote new manifest for cache save
-        if: success()
-        run: mv .deploy-manifest/next_manifest.json .deploy-manifest/manifest.json
 
       - name: Deployment completed
         run: echo "Application uploaded successfully."
