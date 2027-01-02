@@ -1,3 +1,4 @@
+
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -11,6 +12,7 @@ const userAgent = process.env.REDDIT_USER_AGENT ?? 'web:tim-schweizer-portfolio:
 const githubUsername = process.env.GITHUB_USERNAME ?? 'TimSchweizer441';
 const contactEmail = 'mail@timschweizer.ch';
 const webRoot = fileURLToPath(new URL('./dist/local-app/browser/', import.meta.url));
+
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
@@ -35,6 +37,7 @@ class HttpError extends Error {
 if (!/^[A-Za-z0-9_-]{3,20}$/.test(redditUsername)) {
   throw new Error('REDDIT_USERNAME must be a valid Reddit username.');
 }
+
 if (!/^[A-Za-z0-9-]{1,39}$/.test(githubUsername)) {
   throw new Error('GITHUB_USERNAME must be a valid GitHub username.');
 }
@@ -57,6 +60,7 @@ async function getAccessToken() {
   }
 
   const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
   const response = await fetch('https://www.reddit.com/api/v1/access_token', {
     method: 'POST',
     headers: {
@@ -72,17 +76,20 @@ async function getAccessToken() {
   }
 
   const token = await response.json();
+
   if (typeof token.access_token !== 'string' || typeof token.expires_in !== 'number') {
     throw new Error('Reddit OAuth returned an invalid access token response.');
   }
 
   accessToken = token.access_token;
   tokenExpiresAt = Date.now() + Math.max(0, token.expires_in - 60) * 1000;
+
   return accessToken;
 }
 
 async function getRedditPosts() {
   const token = await getAccessToken();
+
   const url = new URL(`https://oauth.reddit.com/user/${encodeURIComponent(redditUsername)}/submitted`);
   url.searchParams.set('limit', '10');
   url.searchParams.set('raw_json', '1');
@@ -100,6 +107,7 @@ async function getRedditPosts() {
   }
 
   const listing = await response.json();
+
   if (!Array.isArray(listing?.data?.children)) {
     throw new Error('Reddit API returned an invalid post listing.');
   }
@@ -119,6 +127,7 @@ async function getRedditPosts() {
 
 async function getGitHubRepositories() {
   const url = new URL(`https://api.github.com/users/${encodeURIComponent(githubUsername)}/repos`);
+
   url.searchParams.set('type', 'owner');
   url.searchParams.set('sort', 'updated');
   url.searchParams.set('per_page', '6');
@@ -136,6 +145,7 @@ async function getGitHubRepositories() {
   }
 
   const repositories = await response.json();
+
   if (!Array.isArray(repositories)) {
     throw new Error('GitHub API returned an invalid repository listing.');
   }
@@ -172,9 +182,11 @@ async function readJsonBody(request, maxBytes = 10_000) {
 
   for await (const chunk of request) {
     size += chunk.length;
+
     if (size > maxBytes) {
       throw new HttpError(413, 'invalid_contact');
     }
+
     chunks.push(chunk);
   }
 
@@ -239,7 +251,11 @@ async function sendContactEmail({ name, email, message }) {
       text: `Name: ${name}\nE-Mail: ${email}\n\nNachricht:\n${message}`,
     });
   } catch (error) {
-    console.error('Contact email delivery failed:', error instanceof Error ? error.message : 'Unknown SMTP error');
+    console.error(
+      'Contact email delivery failed:',
+      error instanceof Error ? error.message : 'Unknown SMTP error'
+    );
+
     throw new HttpError(502, 'email_delivery_failed');
   } finally {
     transporter.close();
@@ -251,6 +267,7 @@ function sendJson(response, statusCode, body) {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
+
   response.end(JSON.stringify(body));
 }
 
@@ -261,6 +278,7 @@ async function serveStatic(request, response) {
   }
 
   let pathname;
+
   try {
     pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
   } catch {
@@ -270,15 +288,23 @@ async function serveStatic(request, response) {
 
   const requestedPath = pathname.replace(/^\/+/, '') || 'index.html';
   let filePath = resolve(webRoot, requestedPath);
+
   const relativePath = relative(webRoot, filePath);
-  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+
+  if (
+    relativePath === '..' ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath)
+  ) {
     sendJson(response, 404, { error: 'Not found.' });
     return;
   }
 
   let fileInfo;
+
   try {
     fileInfo = await stat(filePath);
+
     if (!fileInfo.isFile()) {
       throw Object.assign(new Error('Not a file.'), { code: 'ENOENT' });
     }
@@ -295,6 +321,7 @@ async function serveStatic(request, response) {
     }
 
     filePath = resolve(webRoot, 'index.html');
+
     try {
       fileInfo = await stat(filePath);
     } catch (indexError) {
@@ -307,65 +334,94 @@ async function serveStatic(request, response) {
   response.writeHead(200, {
     'Content-Type': contentTypes.get(extname(filePath)) ?? 'application/octet-stream',
     'Content-Length': fileInfo.size,
-    'Cache-Control': 'no-cache',
+    'Cache-Control': filePath.endsWith('index.html')
+      ? 'no-cache'
+      : 'public, max-age=31536000, immutable',
   });
+
   if (request.method === 'HEAD') {
     response.end();
     return;
   }
 
   const stream = createReadStream(filePath);
+
   stream.on('error', (error) => {
     console.error('Static file read failed:', error);
+
     if (response.headersSent) {
       response.destroy(error);
     } else {
       sendJson(response, 500, { error: 'Unable to serve this page.' });
     }
   });
+
   stream.pipe(response);
 }
 
 const server = createServer(async (request, response) => {
-  if (request.method === 'POST' && request.url === '/api/contact') {
+  const url = new URL(request.url, 'http://localhost');
+  const pathname = url.pathname;
+
+  if (request.method === 'POST' && pathname === '/api/contact') {
     try {
       if (!request.headers['content-type']?.includes('application/json')) {
         throw new HttpError(415, 'invalid_contact');
       }
+
       const payload = validateContactMessage(await readJsonBody(request));
       await sendContactEmail(payload);
+
       sendJson(response, 200, { message: 'sent' });
     } catch (error) {
       const statusCode = error instanceof HttpError ? error.statusCode : 500;
       const errorCode = error instanceof HttpError ? error.message : 'email_delivery_failed';
+
       sendJson(response, statusCode, { error: errorCode });
     }
+
     return;
   }
 
-  if (request.method === 'GET' && request.url === '/api/reddit/posts') {
+  if (request.method === 'GET' && pathname === '/api/reddit/posts') {
     try {
       sendJson(response, 200, { posts: await getRedditPosts() });
     } catch (error) {
-      const statusCode = error instanceof HttpError ? error.statusCode : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+      const statusCode = error instanceof HttpError
+        ? error.statusCode
+        : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+
       console.error(error);
-      sendJson(response, statusCode, { error: error instanceof Error ? error.message : 'Request failed.' });
+
+      sendJson(response, statusCode, {
+        error: error instanceof Error ? error.message : 'Request failed.',
+      });
     }
+
     return;
   }
 
-  if (request.method === 'GET' && request.url === '/api/github/repos') {
+  if (request.method === 'GET' && pathname === '/api/github/repos') {
     try {
-      sendJson(response, 200, { repositories: await getGitHubRepositories() });
+      sendJson(response, 200, {
+        repositories: await getGitHubRepositories(),
+      });
     } catch (error) {
-      const statusCode = error instanceof HttpError ? error.statusCode : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+      const statusCode = error instanceof HttpError
+        ? error.statusCode
+        : Number.isInteger(error.statusCode) ? error.statusCode : 502;
+
       console.error(error);
-      sendJson(response, statusCode, { error: error instanceof Error ? error.message : 'Request failed.' });
+
+      sendJson(response, statusCode, {
+        error: error instanceof Error ? error.message : 'Request failed.',
+      });
     }
+
     return;
   }
 
-  if (request.url.startsWith('/api/')) {
+  if (pathname.startsWith('/api/')) {
     sendJson(response, 404, { error: 'Not found.' });
     return;
   }
