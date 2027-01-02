@@ -1,4 +1,100 @@
-      - name: Install production dependencies on server
+```yaml
+name: Deploy to Infomaniak (SFTP)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Repository herunterladen
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Node.js einrichten
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: local-app/package-lock.json
+
+      # 3. Dependencies installieren
+      - name: Install dependencies
+        working-directory: local-app
+        run: npm ci
+
+      # 4. Angular bauen
+      - name: Build Angular application
+        working-directory: local-app
+        run: npm run build
+
+      # 5. Build überprüfen
+      - name: Verify build
+        run: |
+          set -e
+          test -f local-app/dist/local-app/browser/index.html
+          test -f local-app/server.mjs
+          test -f local-app/package.json
+          test -f local-app/package-lock.json
+          echo "Build successfully verified."
+
+      # 6. SSH- und SFTP-Werkzeuge installieren
+      - name: Install SSH tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-client sshpass
+
+      # 7. SSH Host Key überprüfen
+      - name: Configure SSH
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+        run: |
+          set -e
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      # 8. Dateien via SFTP hochladen
+      - name: Upload application via SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -e
+          export SSHPASS="$SFTP_PASSWORD"
+
+          sshpass -e sftp \
+            -P 22 \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            -o StrictHostKeyChecking=yes \
+            "$SFTP_USER@$SFTP_HOST" <<'EOF'
+
+          pwd
+          cd sites/timschweizer.ch/local-app
+
+          put local-app/package.json package.json
+          put local-app/package-lock.json package-lock.json
+          put local-app/server.mjs server.mjs
+
+          put -r local-app/dist dist
+
+          bye
+          EOF
+
+      # 9. Produktionsabhängigkeiten auf dem Server installieren
+      - name: Install production dependencies
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
@@ -14,7 +110,13 @@
             -o PubkeyAuthentication=no \
             "$SFTP_USER@$SFTP_HOST" \
             'set -e
-             echo "Home directory: $HOME"
+             echo "SSH home directory: $HOME"
              cd "$HOME/sites/timschweizer.ch/local-app"
+             echo "Application directory:"
              pwd
              npm ci --omit=dev'
+
+      # 10. Abschluss
+      - name: Deployment completed
+        run: echo "Deployment successfully uploaded. Restart the Node.js application in Infomaniak Manager."
+```
