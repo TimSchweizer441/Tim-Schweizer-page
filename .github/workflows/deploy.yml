@@ -1,4 +1,5 @@
-name: Deploy to Infomaniak (SFTP)
+```yaml
+name: Deploy to Infomaniak (Node.js)
 
 on:
   push:
@@ -18,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Set up Node.js
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -26,7 +27,7 @@ jobs:
           cache: npm
           cache-dependency-path: local-app/package-lock.json
 
-      # 3. Install dependencies
+      # 3. Install project dependencies
       - name: Install dependencies
         working-directory: local-app
         run: npm ci
@@ -48,7 +49,7 @@ jobs:
 
           echo "Build verification successful."
 
-      # 6. Install SSH and SFTP tools
+      # 6. Install SSH tools
       - name: Install SSH tools
         run: |
           sudo apt-get update
@@ -68,8 +69,8 @@ jobs:
 
           chmod 600 ~/.ssh/known_hosts
 
-      # 8. Upload application using SFTP
-      - name: Upload application via SFTP
+      # 8. Test SSH authentication
+      - name: Test Node.js SSH connection
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
@@ -79,70 +80,49 @@ jobs:
 
           export SSHPASS="$SFTP_PASSWORD"
 
-          sshpass -e sftp \
-            -P 22 \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
-            -o StrictHostKeyChecking=yes \
-            "$SFTP_USER@$SFTP_HOST" <<'EOF'
+          echo "Testing SSH connection..."
+          echo "Host: $SFTP_HOST"
+          echo "User: $SFTP_USER"
 
-          pwd
-
-          cd sites/timschweizer.ch/local-app
-
-          put local-app/package.json package.json
-          put local-app/package-lock.json package-lock.json
-          put local-app/server.mjs server.mjs
-
-          put -r local-app/dist dist
-
-          bye
-          EOF
-
-      # 9. Locate application directory on server
-      - name: Locate application directory
-        env:
-          SFTP_HOST: ${{ secrets.SFTP_HOST }}
-          SFTP_USER: ${{ secrets.SFTP_USER }}
-          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
-        run: |
-          set -e
-
-          export SSHPASS="$SFTP_PASSWORD"
-
-          sshpass -e ssh \
+          sshpass -e ssh -vvv \
             -p 22 \
+            -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes \
             -o PreferredAuthentications=password \
             -o PubkeyAuthentication=no \
             "$SFTP_USER@$SFTP_HOST" \
             'set -e
 
-             echo "===== SSH INFORMATION ====="
-             echo "HOME=$HOME"
+             echo "===== SSH CONNECTION SUCCESSFUL ====="
+
+             echo "Username:"
+             whoami
+
+             echo "Home directory:"
+             echo "$HOME"
 
              echo "Current directory:"
              pwd
 
-             echo "===== SEARCHING FOR APPLICATION ====="
+             echo "===== NODE.JS VERSION ====="
+             node -v
 
-             find "$HOME" -maxdepth 7 -type f -name server.mjs 2>/dev/null || true
+             echo "===== NPM VERSION ====="
+             npm -v
 
-             find /srv/customer -maxdepth 7 -type f -name server.mjs 2>/dev/null || true
+             echo "===== HOME DIRECTORY CONTENTS ====="
+             ls -la
 
-             echo "===== DIRECTORY INFORMATION ====="
+             echo "===== APPLICATION DIRECTORY SEARCH ====="
+             find "$HOME" -maxdepth 5 -type f -name server.mjs 2>/dev/null || true
 
-             ls -la "$HOME"
+             echo "===== DIAGNOSTIC COMPLETED ====="'
 
-             ls -la "$HOME/sites" 2>/dev/null || true
-
-             ls -la /srv/customer/sites 2>/dev/null || true
-
-             echo "===== SEARCH COMPLETED ====="'
-
-      # 10. Deployment status
-      - name: Deployment diagnostic completed
+      # 9. Deployment diagnostic completed
+      - name: Diagnostic completed
         run: |
-          echo "Application files uploaded successfully."
-          echo "The actual server directory must be confirmed before installing production dependencies."
-          echo "The existing .env file has not been uploaded or modified."
+          echo "Angular build completed successfully."
+          echo "SSH diagnostic completed."
+          echo "No server files were modified."
+          echo "The deployment directory must be confirmed before uploading."
+```
