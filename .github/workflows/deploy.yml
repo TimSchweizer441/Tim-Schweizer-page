@@ -26,12 +26,12 @@ jobs:
           cache: npm
           cache-dependency-path: local-app/package-lock.json
 
-      # 3. Dependencies installieren
+      # 3. Abhängigkeiten installieren
       - name: Install dependencies
         working-directory: local-app
         run: npm ci
 
-      # 4. Angular bauen
+      # 4. Angular-Anwendung bauen
       - name: Build Angular application
         working-directory: local-app
         run: npm run build
@@ -52,7 +52,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y openssh-client sshpass
 
-      # 7. SSH Host Key überprüfen
+      # 7. SSH Host Key einrichten
       - name: Configure SSH
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -63,7 +63,7 @@ jobs:
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      # 8. Dateien via SFTP hochladen
+      # 8. Anwendung via SFTP hochladen
       - name: Upload application via SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -79,7 +79,6 @@ jobs:
             -o PubkeyAuthentication=no \
             -o StrictHostKeyChecking=yes \
             "$SFTP_USER@$SFTP_HOST" <<'EOF'
-
           pwd
           cd sites/timschweizer.ch/local-app
 
@@ -92,7 +91,7 @@ jobs:
           bye
           EOF
 
-      # 9. Produktionsabhängigkeiten auf dem Server installieren
+      # 9. Produktionsabhängigkeiten auf Infomaniak installieren
       - name: Install production dependencies
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -109,12 +108,29 @@ jobs:
             -o PubkeyAuthentication=no \
             "$SFTP_USER@$SFTP_HOST" \
             'set -e
-             echo "SSH home directory: $HOME"
-             cd "$HOME/sites/timschweizer.ch/local-app"
+             APP_DIR="/srv/customer/sites/timschweizer.ch/local-app"
+
+             echo "Checking application directory..."
+             test -d "$APP_DIR"
+             cd "$APP_DIR"
+
              echo "Application directory:"
              pwd
-             npm ci --omit=dev'
 
-      # 10. Abschluss
+             echo "Checking application files..."
+             test -f package.json
+             test -f package-lock.json
+             test -f server.mjs
+             test -f dist/local-app/browser/index.html
+
+             echo "Installing production dependencies..."
+             npm ci --omit=dev
+
+             echo "Deployment files verified."
+             echo "Production dependencies installed successfully."'
+
+      # 10. Deployment abschliessen
       - name: Deployment completed
-        run: echo "Deployment successfully uploaded. Restart the Node.js application in Infomaniak Manager."
+        run: |
+          echo "Application uploaded successfully."
+          echo "Restart the Node.js application in Infomaniak Manager."
