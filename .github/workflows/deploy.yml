@@ -1,3 +1,4 @@
+```yaml
 name: Deploy to Infomaniak (Node.js)
 
 on:
@@ -14,11 +15,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -26,49 +25,38 @@ jobs:
           cache: npm
           cache-dependency-path: local-app/package-lock.json
 
-      # 3. Install project dependencies
       - name: Install dependencies
         working-directory: local-app
         run: npm ci
 
-      # 4. Build Angular application
       - name: Build Angular application
         working-directory: local-app
         run: npm run build
 
-      # 5. Verify build output
       - name: Verify build
         run: |
           set -e
-
           test -f local-app/dist/local-app/browser/index.html
           test -f local-app/server.mjs
           test -f local-app/package.json
           test -f local-app/package-lock.json
-
           echo "Build verification successful."
 
-      # 6. Install SSH tools
       - name: Install SSH tools
         run: |
           sudo apt-get update
           sudo apt-get install -y openssh-client sshpass
 
-      # 7. Configure SSH
       - name: Configure SSH
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
         run: |
           set -e
-
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
-
           chmod 600 ~/.ssh/known_hosts
 
-      # 8. Test SSH authentication
       - name: Test Node.js SSH connection
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
@@ -76,52 +64,36 @@ jobs:
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
-
           export SSHPASS="$SFTP_PASSWORD"
 
           echo "Testing SSH connection..."
-          echo "Host: $SFTP_HOST"
-          echo "User: $SFTP_USER"
 
-          sshpass -e ssh -vvv \
+          sshpass -e ssh \
             -p 22 \
             -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes \
             -o PreferredAuthentications=password \
             -o PubkeyAuthentication=no \
             "$SFTP_USER@$SFTP_HOST" \
-            'set -e
+            'echo "SSH connection successful"; whoami; echo "$HOME"; pwd; node -v; npm -v; ls -la'
 
-             echo "===== SSH CONNECTION SUCCESSFUL ====="
-
-             echo "Username:"
-             whoami
-
-             echo "Home directory:"
-             echo "$HOME"
-
-             echo "Current directory:"
-             pwd
-
-             echo "===== NODE.JS VERSION ====="
-             node -v
-
-             echo "===== NPM VERSION ====="
-             npm -v
-
-             echo "===== HOME DIRECTORY CONTENTS ====="
-             ls -la
-
-             echo "===== APPLICATION DIRECTORY SEARCH ====="
-             find "$HOME" -maxdepth 5 -type f -name server.mjs 2>/dev/null || true
-
-             echo "===== DIAGNOSTIC COMPLETED ====="'
-
-      # 9. Deployment diagnostic completed
-      - name: Diagnostic completed
+      - name: Search for application directory
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
-          echo "Angular build completed successfully."
-          echo "SSH diagnostic completed."
-          echo "No server files were modified."
-          echo "The deployment directory must be confirmed before uploading."
+          set -e
+          export SSHPASS="$SFTP_PASSWORD"
+
+          sshpass -e ssh \
+            -p 22 \
+            -o StrictHostKeyChecking=yes \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            "$SFTP_USER@$SFTP_HOST" \
+            'echo "Searching for server.mjs"; find "$HOME" -maxdepth 6 -type f -name server.mjs 2>/dev/null || true'
+
+      - name: Diagnostic completed
+        run: echo "SSH diagnostics completed successfully."
 ```
