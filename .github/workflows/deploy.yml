@@ -1,4 +1,4 @@
-```yaml
+
 name: Deploy to Infomaniak (Node.js)
 
 on:
