@@ -37,11 +37,10 @@ jobs:
         working-directory: local-app
         run: |
           test -f dist/local-app/browser/index.html
-          echo "Angular build successful."
-
-      - name: Install production dependencies
-        working-directory: local-app
-        run: npm ci --omit=dev
+          test -f server.mjs
+          test -f package.json
+          test -f package-lock.json
+          echo "Build verification successful."
 
       - name: Install SFTP tools
         run: |
@@ -57,14 +56,13 @@ jobs:
           chmod 700 ~/.ssh
           ssh-keyscan -p 22 -H "$SFTP_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy application using SFTP
+      - name: Upload application using SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_USER: ${{ secrets.SFTP_USER }}
           SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
         run: |
           set -e
-
           export SSHPASS="$SFTP_PASSWORD"
 
           sshpass -e sftp \
@@ -74,15 +72,33 @@ jobs:
             -o StrictHostKeyChecking=yes \
             "$SFTP_USER@$SFTP_HOST" <<'EOF'
 
+          cd /home/clients/397a7a21cbf583ffce8e9c90be8a277c/sites/timschweizer.ch/local-app
           pwd
-          cd sites/timschweizer.ch/local-app
-          put local-app/package.json
-          put local-app/package-lock.json
-          put local-app/server.mjs
-          put -r local-app/dist
-          put -r local-app/node_modules
+
+          put local-app/package.json package.json
+          put local-app/package-lock.json package-lock.json
+          put local-app/server.mjs server.mjs
+          put -r local-app/dist dist
+
           bye
           EOF
 
+      - name: Install production dependencies on Infomaniak
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -e
+          export SSHPASS="$SFTP_PASSWORD"
+
+          sshpass -e ssh \
+            -p 22 \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            -o StrictHostKeyChecking=yes \
+            "$SFTP_USER@$SFTP_HOST" \
+            'cd ~/sites/timschweizer.ch/local-app && npm ci --omit=dev'
+
       - name: Deployment completed
-        run: echo "Application uploaded successfully."
+        run: echo "Application uploaded and production dependencies installed."
